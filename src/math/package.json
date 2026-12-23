@@ -1,0 +1,13 @@
+{
+  "name": "omawrite-equations",
+  "private": true,
+  "scripts": {
+    "build": "esbuild entry.js --bundle --platform=browser --target=es2016 --minify --format=iife --global-name=renderer --outfile=math.js"
+  },
+  "dependencies": {
+    "mathjax-full": "3.2.2"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}
