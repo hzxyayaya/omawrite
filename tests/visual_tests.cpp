@@ -349,6 +349,32 @@ private slots:
     }
 
 
+    void isolatedInlineSource() {
+        Session ui;
+        QVERIFY(ui.load("$q$ and $d$ and $s$ and $1$\n\n**bold** *italic* ~~gone~~\n\n`Inbox` and `paper`"));
+        auto clickText = [&](QString text) {
+            int pos = ui.page.rendered.indexOf(text);
+            QVERIFY(pos >= 0);
+            ui.click(ui.point(pos + 2));
+        };
+        int q = ui.page.rendered.indexOf(QChar::ObjectReplacementCharacter);
+        ui.click((ui.point(q)+ui.point(q+1))/2);
+        QVERIFY(ui.page.rendered.startsWith("$q$ and "));
+        QCOMPARE(ui.page.rendered.count(QChar::ObjectReplacementCharacter), 3);
+        ui.input("2");
+        clickText("and");
+        QCOMPARE(ui.page.rendered.count(QChar::ObjectReplacementCharacter), 4);
+        clickText("bold");
+        QVERIFY(ui.page.rendered.contains("**bold** italic gone"));
+        clickText("italic");
+        QVERIFY(ui.page.rendered.contains("bold *italic* gone"));
+        clickText("Inbox");
+        QVERIFY(ui.page.rendered.endsWith("`Inbox` and paper"));
+        clickText("paper");
+        QVERIFY(ui.page.rendered.endsWith("Inbox and `paper`"));
+        QVERIFY(ui.page.source.startsWith("$q2$ and $d$"));
+    }
+
     void localSource() {
         Session ui;
         QVERIFY(ui.load("**bold** and $x$\n\n```py\nabc\n```\n\n$$\nx+1\n$$\n\nend"));

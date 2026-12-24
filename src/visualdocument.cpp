@@ -285,13 +285,13 @@ void VisualDocument::build(const QString &markdown, QTextDocument *doc,
     static const QRegularExpression list(R"(^([ \t]*)([-+*]|\d{1,9}[.)])[ \t]+(?:\[([ xX])\][ \t]+)?)");
     static const QRegularExpression note(R"(^\[\^([^\]\s]+)\]:[ \t]*)");
     static const QRegularExpression picture(R"(^\s*!\[[^\]]*\]\((?:\\.|(?:\([^()]*\))|[^()])+\)\s*$)");
-    const auto opening = exposed.start < 0 ? QString() :
+    const auto opening = inlineSource || exposed.start < 0 ? QString() :
         source.mid(exposed.start, source.indexOf('\n', exposed.start) - exposed.start).trimmed();
     const int fence = MarkdownHighlighter::openingFenceLength(opening);
     for (int i = 0; i < lines.size(); ++i) {
         const auto s = line(i);
         const auto trim = s.trimmed();
-        if (lines[i].start >= exposed.start && lines[i].start <= exposed.end) {
+        if (!inlineSource && lines[i].start >= exposed.start && lines[i].start <= exposed.end) {
             Row raw;
             raw.begin = raw.left = lines[i].start;
             raw.end = raw.right = lines[i].end;
@@ -406,6 +406,11 @@ void VisualDocument::build(const QString &markdown, QTextDocument *doc,
         } else if (picture.match(s).hasMatch()) {
             row.kind = Picture;
         }
+        if (inlineSource && exposed.start == row.begin && exposed.end == row.left) {
+            row.kind = Paragraph;
+            row.left = row.begin;
+            row.check = -1;
+        }
         startRow(row, spaced);
         if (row.kind == Display) {
             const QString tex = source.mid(row.left, row.right - row.left);
@@ -455,10 +460,14 @@ void VisualDocument::prose(int begin, int end) {
         for (int i = a; i < b; ++i)
             masked[i] = QChar::ObjectReplacementCharacter;
     };
-    if (line.contains('`')) {
+    // Hide only the active token from every parser. Keep UTF-16 offsets
+    // stable even while a delimiter is incomplete or a formula is invalid.
+    const bool literal = inlineSource && exposed.start >= begin && exposed.end <= end;
+    if (literal) hide(exposed.start - begin, exposed.end - begin);
+    if (masked.contains('`')) {
         // Match a run of backticks with a run of the same length.
         static const QRegularExpression ticks("`+");
-        auto iter = ticks.globalMatch(line);
+        auto iter = ticks.globalMatch(masked);
         QVector<Range> runs;
         while (iter.hasNext()) {
             auto m = iter.next();
@@ -563,7 +572,7 @@ void VisualDocument::prose(int begin, int end) {
             add(Break, a, b, a, b);
         }
     }
-    if (tokens.isEmpty()) {
+    if (tokens.isEmpty() && !literal) {
         textRun(begin, end, m_base);
         return;
     }
@@ -577,9 +586,16 @@ void VisualDocument::prose(int begin, int end) {
         for (int j = t.left; j < t.right; ++j)
             styles[j] |= 1 << t.kind;
     }
+    constexpr int marker = 1 << 24;
+    if (literal) {
+        const QString punctuation = QStringLiteral("`$*_~!<>\\{}()[]=#");
+        for (int j = exposed.start - begin; j < exposed.end - begin; ++j)
+            if (punctuation.contains(line[j])) styles[j] |= marker;
+    }
     const auto format = [&](int flags) {
         auto f = m_base;
         auto has = [&](Token k) { return flags & (1 << k); };
+        if (flags & marker) f.setForeground(style.accent);
         if (has(Strong)) f.setFontWeight(QFont::Bold);
         if (has(Emphasis)) f.setFontItalic(true);
         if (has(Strike)) f.setFontStrikeOut(true);

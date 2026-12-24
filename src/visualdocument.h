@@ -72,7 +72,8 @@ public:
     bool advance(int first, int last, const QString &added, const Edit &edit);
     static QString visibleText(const QTextDocument *doc);
 
-    Range exposed{-1, -1}; // temporarily literal Markdown lines
+    Range exposed{-1, -1}; // temporarily literal Markdown
+    bool inlineSource = false;
     QString source, rendered;
     QVector<Row> rows;
     QVector<Span> spans;

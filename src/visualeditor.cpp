@@ -373,23 +373,34 @@ void VisualEditor::revealSyntax(int position) {
         cursor() != anchor() || m_page.source != m_backend->documentText()) return;
     if (position < 0) position = cursor();
     const auto row = m_page.rows[m_page.rowAt(position)];
-    const int offset = m_page.toSource(position);
+    int offset = m_page.toSource(position);
     auto &range = m_page.exposed;
     if (range.start >= 0 && offset >= range.start && offset <= range.end) return;
     Page::Range next{-1, -1};
+    bool literal = false;
     if (row.kind == Page::Code) {
         const auto &group = m_page.groups[row.group];
         next = {group.begin, group.end};
+    } else if (row.kind == Page::Display || row.kind == Page::Picture || row.kind == Page::Rule) {
+        next = {row.begin, row.end};
     } else if (row.kind != Page::Cell) {
-        bool formatted = row.kind != Page::Paragraph;
-        for (const auto &span : std::as_const(m_page.spans))
-            if (position >= span.from && position <= span.to) {
-                formatted = true;
-                break;
-            }
-        if (formatted) next = {row.begin, row.end};
+        const Page::Span *active = nullptr;
+        for (const auto &span : std::as_const(m_page.spans)) {
+            if (position < span.from || position > span.to) continue;
+            if (!active || span.end - span.begin < active->end - active->begin)
+                active = &span;
+        }
+        if (active) {
+            next = {active->begin, active->end};
+            literal = true;
+            offset = qBound(active->left, offset, active->right);
+        } else if (row.left > row.begin) {
+            next = {row.begin, row.left};
+            literal = true;
+        }
     }
-    if (next.start == range.start) return;
+    if (next.start == range.start && next.end == range.end) return;
+    m_page.inlineSource = literal;
     range = next;
     rebuild(offset);
     emit revealRequested();
@@ -425,7 +436,8 @@ void VisualEditor::tap(qreal x, qreal y, int mods) {
         startComposition(i);
     } else if (span.kind == Page::Formula || span.kind == Page::Image) {
         const auto row = m_page.rows[m_page.rowAt(span.from)];
-        m_page.exposed = {row.begin, row.end};
+        m_page.inlineSource = row.kind != Page::Display && row.kind != Page::Picture;
+        m_page.exposed = {span.begin, span.end};
         rebuild(span.right);
         emit revealRequested();
     } else {
