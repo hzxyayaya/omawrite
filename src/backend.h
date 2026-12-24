@@ -178,6 +178,7 @@ private:
     qreal m_desktopTextScale = 1.0;
     qreal m_textZoom = 1.0;
     bool m_loading = false;
+    bool m_sourceMarkersVisible = false;
     bool m_formattingTypography = false;
     int m_lastChangePos = 0;
     int m_lastChangeAdded = 0;

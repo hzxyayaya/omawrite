@@ -1,6 +1,7 @@
 #include "cli.h"
 
 #include <QTextStream>
+#include <QFileInfo>
 
 QString Cli::usage() {
     return QStringLiteral(
@@ -19,7 +20,12 @@ std::optional<int> Cli::handleArguments(const QStringList &arguments) {
 
     const QString &first = arguments.at(1);
     if (first == QLatin1String("-h") || first == QLatin1String("--help")) {
-        QTextStream(stdout) << usage();
+        QString help = usage();
+        if (QFileInfo(arguments.first()).fileName() == QStringLiteral("omawrite-visual")) {
+            help.replace(QStringLiteral("omawrite [FILE]"), QStringLiteral("omawrite-visual [FILE]"));
+            help += QStringLiteral("\nCtrl+/ toggles Markdown source. F1 shows shortcuts.\n");
+        }
+        QTextStream(stdout) << help;
         return 0;
     }
 

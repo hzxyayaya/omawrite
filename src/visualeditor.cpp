@@ -370,7 +370,8 @@ void VisualEditor::tap(qreal x, qreal y, int mods) {
                 emit revealRequested();
                 break;
             }
-    } else if (span.kind == Page::Link && mods & Qt::ControlModifier) {
+    } else if (span.kind == Page::Link &&
+               ((mods | QGuiApplication::keyboardModifiers().toInt()) & Qt::ControlModifier)) {
         auto url = Backend::normalizedLinkUrl(span.value);
         if (!url.isEmpty()) QDesktopServices::openUrl(QUrl(url));
     } else if (span.kind == Page::Formula || span.kind == Page::Image) {

@@ -351,6 +351,7 @@ void Backend::attachDocument(QObject *textDocument) {
     m_document = quickDocument->textDocument();
     m_lastDocumentText = currentDocumentText();
     m_highlighter = new MarkdownHighlighter(m_document);
+    if (m_sourceMarkersVisible) m_highlighter->showSourceMarkers();
     m_highlighter->setTheme(m_darkMode, m_themeBackground, m_themeForeground, m_themeAccent,
                             m_themePanelBackground);
     m_highlighter->setCaret(m_caretPosition);
@@ -368,6 +369,8 @@ void Backend::attachDocument(QObject *textDocument) {
 }
 
 void Backend::showSourceMarkers() {
+    // The two TextEdits can complete in either order.
+    m_sourceMarkersVisible = true;
     if (m_highlighter) m_highlighter->showSourceMarkers();
 }
 

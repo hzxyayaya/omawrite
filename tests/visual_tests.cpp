@@ -6,6 +6,7 @@
 #include <QQmlContext>
 #include <QQuickWindow>
 #include <QQuickStyle>
+#include <QQuickTextDocument>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QInputMethodEvent>
@@ -186,6 +187,27 @@ private slots:
                  QString(page.source).replace("结束", "完"));
     }
 
+
+    void sourceShowsEveryMarker() {
+        Session ui;
+        QVERIFY(ui.load("**bold** and [link](https://example.org)\n\nend"));
+        ui.at(ui.page.rendered.size());
+        ui.key(Qt::Key_Slash, Qt::ControlModifier);
+        QVERIFY(ui.raw->isVisible());
+        auto *quick = ui.raw->property("textDocument").value<QQuickTextDocument *>();
+        QVERIFY(quick);
+        auto *doc = quick->textDocument();
+        const auto formats = doc->firstBlock().layout()->formats();
+        QVERIFY(!formats.isEmpty());
+        for (const auto &f : formats)
+            QVERIFY(f.format.fontPointSize() != 1.0);
+        QInputMethodEvent event;
+        event.setCommitString("正文");
+        QCoreApplication::sendEvent(ui.raw, &event);
+        ui.key(Qt::Key_Slash, Qt::ControlModifier);
+        QCOMPARE(ui.page.rendered, "bold and link\nend正文");
+        QCOMPARE(ui.page.source, "**bold** and [link](https://example.org)\n\nend正文");
+    }
 
     void typingStyle() {
         Session ui;
@@ -457,8 +479,8 @@ private slots:
     void editorSession() {
         QTemporaryDir temporary;
         QVERIFY(temporary.isValid());
-        const auto file = temporary.filePath("test.md");
         const auto sample = qEnvironmentVariable("WRITE_SAMPLE");
+        const auto file = temporary.filePath(sample.isEmpty() ? "test.md" : QFileInfo(sample).fileName());
         const auto screenshot = qEnvironmentVariable("WRITE_CAPTURE");
         if (sample.isEmpty()) {
             QFile f(file);
@@ -492,7 +514,8 @@ private slots:
         auto *flick = win->findChild<QQuickItem *>("editorScroll");
         QVERIFY(view && raw && flick);
         const int width = qEnvironmentVariableIntValue("WRITE_WIDTH");
-        win->resize(width > 0 ? width : 950, 880);
+        const int requestedHeight = qEnvironmentVariableIntValue("WRITE_HEIGHT");
+        win->resize(width > 0 ? width : 950, requestedHeight > 0 ? requestedHeight : 880);
         backend.open(QUrl::fromLocalFile(file));
         QTRY_COMPARE(editor.page().source, backend.documentText());
         QTest::qWait(100);
@@ -502,6 +525,17 @@ private slots:
         if (!screenshot.isEmpty()) {
             qInfo() << "QML layout:" << view->size() << "Flick" << flick->size()
                     << editor.page().style.font;
+            int section = 0;
+            for (auto &row : editor.page().rows) {
+                if (row.kind != VisualDocument::Heading || row.depth > 2) continue;
+                QRectF box;
+                QMetaObject::invokeMethod(view, "positionToRectangle", Q_RETURN_ARG(QRectF, box),
+                                          Q_ARG(int, row.from));
+                flick->setProperty("contentY", qMax(0., box.y()));
+                QTest::qWait(40);
+                QVERIFY(win->grabWindow().save(screenshot + "section-" + QString::number(section++) + ".png"));
+                if (section >= 24) break;
+            }
             qreal height = flick->height();
             for (int i = 0; i * (height - 120) < view->height() && i < 32; ++i) {
                 flick->setProperty("contentY", i * (height - 120));
