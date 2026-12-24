@@ -349,6 +349,37 @@ private slots:
     }
 
 
+    void localSource() {
+        Session ui;
+        QVERIFY(ui.load("**bold** and $x$\n\n```py\nabc\n```\n\n$$\nx+1\n$$\n\nend"));
+        ui.click(ui.point(2));
+        QVERIFY(ui.page.rendered.startsWith("**bold**"));
+        ui.click(ui.point(ui.page.rendered.indexOf("abc")+1));
+        QVERIFY(ui.page.rendered.contains("```py"));
+        QVERIFY(ui.page.rendered.startsWith("bold"));
+        ui.input("Z");
+        ui.key(Qt::Key_Escape);
+        QVERIFY(ui.page.source.contains("aZbc"));
+        QVERIFY(!ui.page.rendered.contains("```"));
+        int pos = ui.page.rendered.lastIndexOf(QChar::ObjectReplacementCharacter);
+        ui.click((ui.point(pos)+ui.point(pos+1))/2);
+        QVERIFY(ui.page.rendered.contains("$$\nx+1\n$$"));
+        ui.input("2");
+        ui.key(Qt::Key_Return, Qt::ControlModifier);
+        QVERIFY(ui.page.source.contains("x+12"));
+        QVERIFY(!ui.page.rendered.contains("$$"));
+        int inlinePos = ui.page.rendered.indexOf(QChar::ObjectReplacementCharacter);
+        ui.click((ui.point(inlinePos)+ui.point(inlinePos+1))/2);
+        QVERIFY(ui.page.rendered.contains("$x$"));
+        ui.input("y");
+        ui.click(ui.point(ui.page.rendered.indexOf("end")+1));
+        QVERIFY(ui.page.source.contains("$xy$"));
+        QVERIFY(!ui.page.rendered.contains("$xy$"));
+        ui.at(1);
+        ui.key(Qt::Key_Right);
+        QVERIFY(ui.page.rendered.startsWith("**bold**"));
+    }
+
     void nativeMouse() {
         Session ui;
         QVERIFY(ui.load("# Example\n\n- [ ] task\n\n$x^2$ and text\n\n$$\n\\frac{1}{2}\n$$\n\nfin"));
@@ -362,7 +393,7 @@ private slots:
         auto *source = ui.win->findChild<QObject *>("compositionSource");
         QVERIFY(dialog && source);
         const auto eq = ui.page.rendered.indexOf(QChar::ObjectReplacementCharacter);
-        ui.click((ui.point(eq) + ui.point(eq + 1)) / 2);
+        QTest::mouseClick(ui.win, Qt::LeftButton, Qt::ControlModifier, (ui.point(eq) + ui.point(eq + 1)) / 2);
         QTRY_VERIFY_WITH_TIMEOUT(dialog->property("opened").toBool(), 800);
         QCOMPARE(source->property("text").toString(), "x^2");
         source->setProperty("text", "x^3");
@@ -370,7 +401,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!dialog->property("visible").toBool(), 700);
         QVERIFY(ui.page.source.contains("$x^3$"));
         const auto second = ui.page.rendered.lastIndexOf(QChar::ObjectReplacementCharacter);
-        ui.click((ui.point(second) + ui.point(second + 1)) / 2);
+        QTest::mouseClick(ui.win, Qt::LeftButton, Qt::ControlModifier, (ui.point(second) + ui.point(second + 1)) / 2);
         QTRY_VERIFY_WITH_TIMEOUT(dialog->property("opened").toBool(), 700);
         QCOMPARE(source->property("text").toString(), "\\frac{1}{2}");
         source->setProperty("text", "\\frac{2}{3}");

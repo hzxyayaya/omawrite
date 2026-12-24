@@ -19,13 +19,15 @@ The installer writes `~/.local/bin/omawrite-visual` and a **Write Visual** launc
 
 ## 编辑
 
+点击公式、图片、标题、引用或带格式的文字，当前行会展开为 Markdown。代码块会连同围栏和语言名一起展开。方向键移入也会展开。离开或按 `Esc`、`Ctrl+Enter` 恢复排版，已输入的修改会保留。表格继续按单元格编辑。
+
 | 操作 | 用法 |
 |---|---|
 | 正文和标题 | 直接点文字修改。输入 `# ` 或 `## ` 开始标题 |
 | 源码 | `Ctrl+/` 或 `Ctrl+Shift+R` 来回切换 |
 | 加粗、斜体、删除线 | `Ctrl+B`、`Ctrl+I`、`Ctrl+Shift+X` |
 | 链接 | `Ctrl+K` 修改文字和目标，按住 `Ctrl` 点击打开网络链接 |
-| 公式 | 点击现有公式，或按 `Ctrl+Shift+M` 新建。`Ctrl+Enter` 应用，`Esc` 取消 |
+| 公式 | 点击现有公式原位编辑，Ctrl + 点击打开预览弹窗，或按 `Ctrl+Shift+M` 新建。`Ctrl+Enter` 应用，`Esc` 取消 |
 | 表格 | `Ctrl+Shift+T` 新建。`Tab` 和 `Shift+Tab` 换格，`Enter` 向下，`Shift+Enter` 格内换行 |
 | 增删行列 | 在单元格内右键。`Ctrl+Enter` 移到表格之后 |
 | 代码块 | 输入三个反引号和语言名再按回车，或按 `Ctrl+Shift+K`。`Ctrl+Enter` 离开 |

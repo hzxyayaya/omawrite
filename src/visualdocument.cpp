@@ -285,9 +285,39 @@ void VisualDocument::build(const QString &markdown, QTextDocument *doc,
     static const QRegularExpression list(R"(^([ \t]*)([-+*]|\d{1,9}[.)])[ \t]+(?:\[([ xX])\][ \t]+)?)");
     static const QRegularExpression note(R"(^\[\^([^\]\s]+)\]:[ \t]*)");
     static const QRegularExpression picture(R"(^\s*!\[[^\]]*\]\((?:\\.|(?:\([^()]*\))|[^()])+\)\s*$)");
+    const auto opening = exposed.start < 0 ? QString() :
+        source.mid(exposed.start, source.indexOf('\n', exposed.start) - exposed.start).trimmed();
+    const int fence = MarkdownHighlighter::openingFenceLength(opening);
     for (int i = 0; i < lines.size(); ++i) {
         const auto s = line(i);
         const auto trim = s.trimmed();
+        if (lines[i].start >= exposed.start && lines[i].start <= exposed.end) {
+            Row raw;
+            raw.begin = raw.left = lines[i].start;
+            raw.end = raw.right = lines[i].end;
+            startRow(raw, spaced);
+            auto format = m_base;
+            format.setForeground(style.accent);
+            if (fence && raw.left != exposed.start && raw.right != exposed.end) {
+                codeLine(raw.left, raw.right, opening.mid(fence).trimmed());
+            } else if (fence) {
+                textRun(raw.left, raw.right, format);
+            } else {
+                static const QRegularExpression punctuation(R"([#`$*_~!<>\\{}()\[\]=]+)");
+                auto matches = punctuation.globalMatch(s);
+                int at = raw.left;
+                while (matches.hasNext()) {
+                    auto match = matches.next();
+                    textRun(at, raw.left + match.capturedStart(), m_base);
+                    at = raw.left + match.capturedEnd();
+                    textRun(raw.left + match.capturedStart(), at, format);
+                }
+                textRun(at, raw.right, m_base);
+            }
+            finishRow();
+            spaced = false;
+            continue;
+        }
         if (s.isEmpty() && i > 0 && i + 1 < lines.size() && !spaced) {
             spaced = true;
             continue;

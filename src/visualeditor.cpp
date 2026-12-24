@@ -109,6 +109,7 @@ void VisualEditor::select(int anchor, int position) {
 
 void VisualEditor::setActive(bool active) {
     stopTypingStyle();
+    m_page.exposed = {-1, -1};
     m_active = active;
     m_refresh.stop();
     if (active && m_view) rebuild(0);
@@ -158,6 +159,8 @@ void VisualEditor::rebuild(int sourceCursor, int sourceAnchor) {
     if (sourceAnchor < 0) sourceAnchor = sourceCursor;
     m_building = true;
     emit buildingChanged();
+    if (m_reset || sourceCursor < m_page.exposed.start || sourceCursor > m_page.exposed.end)
+        m_page.exposed = {-1, -1};
     m_page.build(m_backend->documentText(), m_view, style(), m_backend->fileUrl());
     select(m_page.toVisual(sourceAnchor), m_page.toVisual(sourceCursor));
     m_layer->arrange(m_page, m_view);
@@ -240,6 +243,13 @@ void VisualEditor::changed(int pos, int removed, int inserted) {
         m_lastRevision = m_raw->revision();
         m_lastInput.start();
     }
+    auto &range = m_page.exposed;
+    if (range.start >= 0) {
+        if (edit.start >= range.start && edit.end <= range.end)
+            range.end += edit.replacement.size() - (edit.end - edit.start);
+        else
+            range = {-1, -1};
+    }
     const auto simple = m_page.advance(a, b, added, edit);
     m_pendingCaret = simple && !styled ? -1 : edit.caret;
     static const QRegularExpression special(R"([\s*#`~_|\-+=$\[\]><()!\\.:])");
@@ -272,6 +282,11 @@ void VisualEditor::replace(int start, int end, const QString &text, int caret, i
     }
     {
         QScopedValueRollback guard(m_writing, true);
+        auto &range = m_page.exposed;
+        if (range.start >= 0 && start >= range.start && end <= range.end)
+            range.end += text.size() - (end - start);
+        else
+            range = {-1, -1};
         m_backend->replaceRange(start, end, text);
     }
     rebuild(caret < 0 ? start + int(text.size()) : caret, anchor);
@@ -297,6 +312,7 @@ void VisualEditor::cursorMoved() {
 
 void VisualEditor::undo(bool redo) {
     stopTypingStyle();
+    m_page.exposed = {-1, -1};
     if (!m_raw || (redo ? !m_raw->isRedoAvailable() : !m_raw->isUndoAvailable())) return;
     QTextCursor position(m_raw);
     {
@@ -352,6 +368,33 @@ void VisualEditor::toggleTask(int index) {
     replace(row.check, row.check + 1, state, row.left);
 }
 
+void VisualEditor::revealSyntax(int position) {
+    if (!m_active || m_building || composing() || m_page.rows.isEmpty() ||
+        cursor() != anchor() || m_page.source != m_backend->documentText()) return;
+    if (position < 0) position = cursor();
+    const auto row = m_page.rows[m_page.rowAt(position)];
+    const int offset = m_page.toSource(position);
+    auto &range = m_page.exposed;
+    if (range.start >= 0 && offset >= range.start && offset <= range.end) return;
+    Page::Range next{-1, -1};
+    if (row.kind == Page::Code) {
+        const auto &group = m_page.groups[row.group];
+        next = {group.begin, group.end};
+    } else if (row.kind != Page::Cell) {
+        bool formatted = row.kind != Page::Paragraph;
+        for (const auto &span : std::as_const(m_page.spans))
+            if (position >= span.from && position <= span.to) {
+                formatted = true;
+                break;
+            }
+        if (formatted) next = {row.begin, row.end};
+    }
+    if (next.start == range.start) return;
+    range = next;
+    rebuild(offset);
+    emit revealRequested();
+}
+
 void VisualEditor::tap(qreal x, qreal y, int mods) {
     if (!m_layer || !m_active) return;
     const QPointF point(x, y);
@@ -361,7 +404,10 @@ void VisualEditor::tap(qreal x, qreal y, int mods) {
         return;
     }
     const auto i = m_layer->hitObject(point);
-    if (i < 0 || i >= m_page.spans.size()) return;
+    if (i < 0 || i >= m_page.spans.size()) {
+        revealSyntax();
+        return;
+    }
     auto span = m_page.spans[i];
     if (span.kind == Page::Reference) {
         for (const auto &r : std::as_const(m_page.rows))
@@ -374,8 +420,16 @@ void VisualEditor::tap(qreal x, qreal y, int mods) {
                ((mods | QGuiApplication::keyboardModifiers().toInt()) & Qt::ControlModifier)) {
         auto url = Backend::normalizedLinkUrl(span.value);
         if (!url.isEmpty()) QDesktopServices::openUrl(QUrl(url));
-    } else if (span.kind == Page::Formula || span.kind == Page::Image) {
+    } else if ((span.kind == Page::Formula || span.kind == Page::Image) &&
+               (mods & Qt::ControlModifier || m_page.rows[m_page.rowAt(span.from)].kind == Page::Cell)) {
         startComposition(i);
+    } else if (span.kind == Page::Formula || span.kind == Page::Image) {
+        const auto row = m_page.rows[m_page.rowAt(span.from)];
+        m_page.exposed = {row.begin, row.end};
+        rebuild(span.right);
+        emit revealRequested();
+    } else {
+        revealSyntax();
     }
 }
 
@@ -389,6 +443,19 @@ bool VisualEditor::key(int key, int mods) {
     // Commit it before navigation so the queued redraw cannot undo a Tab.
     if (m_pendingCaret >= 0 && m_refresh.isActive()) refresh();
     const bool ctrl = mods & Qt::ControlModifier, shift = mods & Qt::ShiftModifier;
+    if (m_page.exposed.start >= 0) {
+        if (key == Qt::Key_Escape || (ctrl && (key == Qt::Key_Return || key == Qt::Key_Enter))) {
+            m_page.exposed = {-1, -1};
+            rebuild();
+            emit revealRequested();
+            return true;
+        }
+        if (key == Qt::Key_Return || key == Qt::Key_Enter) {
+            auto [a, b] = selection();
+            apply(m_page.edit(a, b, "\n"));
+            return true;
+        }
+    }
     if (mods & (Qt::MetaModifier | Qt::AltModifier)) return false;
     if (ctrl) {
         switch (key) {

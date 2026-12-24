@@ -84,6 +84,11 @@ TextEdit {
     }
 
     Keys.priority: Keys.BeforeItem
+    Keys.onReleased: function(event) {
+        if (ready && [Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down, Qt.Key_Home,
+                      Qt.Key_End, Qt.Key_PageUp, Qt.Key_PageDown].includes(event.key))
+            controller.revealSyntax()
+    }
     Keys.onPressed: function(event) {
         if (ready && controller.key(event.key, event.modifiers)) {
             event.accepted = true
@@ -101,11 +106,12 @@ TextEdit {
     }
 
     TapHandler {
+        id: syntaxTap
         acceptedButtons: Qt.LeftButton
         gesturePolicy: TapHandler.DragThreshold
         onTapped: function(point, button) {
             if (input.ready)
-                input.controller.tap(point.position.x, point.position.y, point.modifiers)
+                input.controller.tap(point.position.x, point.position.y, syntaxTap.point.modifiers)
         }
     }
 

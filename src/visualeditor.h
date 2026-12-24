@@ -30,6 +30,7 @@ public:
     Q_INVOKABLE void layoutChanged();
     Q_INVOKABLE void inputSettled();
     Q_INVOKABLE void cursorMoved();
+    Q_INVOKABLE void revealSyntax(int position = -1);
     Q_INVOKABLE void setActive(bool active);
     Q_INVOKABLE int toSource(int position) const;
     Q_INVOKABLE int toVisual(int offset) const;
