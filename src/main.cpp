@@ -11,6 +11,8 @@
 #include <QFile>
 
 #include "backend.h"
+#include "visualeditor.h"
+#include <QSettings>
 #include "cli.h"
 #include "portalfilepicker.h"
 #include "systemtheme.h"
@@ -22,8 +24,8 @@ int main(int argc, char *argv[]) {
         return *exitCode;
 
     QApplication app(argc, argv);
-    app.setApplicationName(QStringLiteral("omawrite"));
-    app.setDesktopFileName(QStringLiteral("omawrite"));
+    app.setApplicationName(QStringLiteral("omawrite-visual"));
+    app.setDesktopFileName(QStringLiteral("omawrite-visual"));
     app.setWindowIcon(QIcon::fromTheme(QStringLiteral("omawrite")));
 
     QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/IBMPlexMono-Regular.ttf"));
@@ -40,7 +42,15 @@ int main(int argc, char *argv[]) {
     Translator translator;
     app.installTranslator(&translator);
 
+    // Independent recovery slots and preferences. Inherit typography only.
+    QSettings settings;
+    QSettings original(QStringLiteral("Omacom"), QStringLiteral("omawrite"));
+    for (const QString &key : {QStringLiteral("editor/font"), QStringLiteral("text/zoom")}) {
+        if (!settings.contains(key) && original.contains(key))
+            settings.setValue(key, original.value(key));
+    }
     Backend backend(&app);
+    VisualEditor visualEditor(&backend);
     PortalFilePicker filePicker(&app);
     SystemTheme systemTheme(&app);
     backend.setDarkMode(systemTheme.darkMode());
@@ -90,6 +100,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty(QStringLiteral("backend"), &backend);
     engine.rootContext()->setContextProperty(QStringLiteral("filePicker"), &filePicker);
 
+    engine.rootContext()->setContextProperty(QStringLiteral("visualEditor"), &visualEditor);
     engine.load(QUrl(QStringLiteral("qrc:/Main.qml")));
     if (engine.rootObjects().isEmpty()) {
         qCritical() << "Could not load the Omawrite interface; resource available:"

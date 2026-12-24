@@ -38,7 +38,13 @@ Dialog {
         { key: "Ctrl+-", desc: qsTr("Decrease Text Size") },
         { key: "Ctrl+0", desc: qsTr("Reset Text Size") },
         { key: "Ctrl+scroll", desc: qsTr("Change Text Size") },
-        { key: "Ctrl+? / Ctrl+/ / F1", desc: qsTr("Shortcuts") }
+        { key: "Ctrl+/", desc: qsTr("Markdown source") },
+        { key: "Ctrl+Shift+M", desc: qsTr("Formula") },
+        { key: "Ctrl+Shift+T", desc: qsTr("Table") },
+        { key: "Ctrl+Shift+K", desc: qsTr("Code block") },
+        { key: "Ctrl+Shift+I", desc: qsTr("Local image") },
+        { key: "Ctrl+Shift+L", desc: qsTr("Task") },
+        { key: "Ctrl+? / F1", desc: qsTr("Shortcuts") }
     ]
 
     title: qsTr("Keyboard shortcuts")

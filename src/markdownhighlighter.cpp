@@ -110,7 +110,14 @@ void MarkdownHighlighter::rehighlightAll() {
         layout->documentSize();
 }
 
+void MarkdownHighlighter::showSourceMarkers() {
+    m_showMarkers = true;
+    rebuildFormats();
+    rehighlightAll();
+}
+
 void MarkdownHighlighter::setCaret(int position) {
+    if (m_showMarkers) return;
     if (!document())
         return;
 
@@ -172,7 +179,7 @@ void MarkdownHighlighter::setCaret(int position) {
 }
 
 void MarkdownHighlighter::rebuildFormats() {
-    const QColor marker = m_darkMode ? QColor(QStringLiteral("#4f525a"))
+    QColor marker = m_darkMode ? QColor(QStringLiteral("#4f525a"))
                                      : QColor(QStringLiteral("#aeb1b5"));
     const QColor background = !m_customBackground.isEmpty() ? QColor(m_customBackground)
         : (m_darkMode ? QColor(QStringLiteral("#101010")) : QColor(QStringLiteral("#ffffff")));
@@ -180,7 +187,12 @@ void MarkdownHighlighter::rebuildFormats() {
         : (m_darkMode ? QColor(QStringLiteral("#eeeeee")) : QColor(QStringLiteral("#222324")));
     const QColor link = !m_customAccent.isEmpty() ? QColor(m_customAccent)
         : (m_darkMode ? QColor(QStringLiteral("#5584aa")) : QColor(QStringLiteral("#2077b2")));
-    const QColor quote = marker;
+    if (m_showMarkers) {
+        auto soft = [&](int fg, int bg) { return (2 * fg + bg) / 3; };
+        marker = QColor(soft(text.red(), background.red()), soft(text.green(), background.green()),
+                        soft(text.blue(), background.blue()));
+    }
+    const QColor quote = m_showMarkers ? text : marker;
 
     m_markerFormat = QTextCharFormat();
     m_markerFormat.setForeground(marker);
@@ -211,8 +223,8 @@ void MarkdownHighlighter::rebuildFormats() {
     m_italicFormat.setFontItalic(true);
 
     m_codeFormat = QTextCharFormat();
-    m_codeFormat.setForeground(text);
-    if (!m_customCodeBackground.isEmpty())
+    m_codeFormat.setForeground(m_showMarkers ? link : text);
+    if (!m_showMarkers && !m_customCodeBackground.isEmpty())
         m_codeFormat.setBackground(QColor(m_customCodeBackground));
 
     // A fence recedes the way a heading's `#` does, over the panel it opens.
@@ -533,7 +545,7 @@ void MarkdownHighlighter::highlightInline(const QString &text) {
         const bool atCaret = caret >= item.markers[0].start
             && caret <= item.markers[1].start + item.markers[1].length;
         for (const Span &marker : item.markers) {
-            if (!atCaret) {
+            if (!atCaret && !m_showMarkers) {
                 setFormat(marker.start, marker.length, m_hiddenMarkerFormat);
                 continue;
             }

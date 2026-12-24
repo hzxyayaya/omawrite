@@ -41,6 +41,8 @@ public:
     explicit Backend(QObject *parent = nullptr);
     ~Backend() override;
 
+    void showSourceMarkers();
+    void editRange(int start, int end, const QString &text, bool join);
     void setParentWindow(QWindow *window);
 
     QUrl fileUrl() const { return m_fileUrl; }
@@ -61,6 +63,9 @@ public:
     QString themeSelection() const { return m_themeSelection; }
     QString themePanelBackground() const { return m_themePanelBackground; }
     QString themeSelectionForeground() const { return m_themeSelectionForeground; }
+    QString themeOrange() const { return m_themeOrange; }
+    QString themeGreen() const { return m_themeGreen; }
+    QString themeMagenta() const { return m_themeMagenta; }
     QString editorFont() const { return m_editorFont; }
     void setEditorFont(const QString &family);
     QStringList availableFonts() const;
@@ -200,6 +205,7 @@ private:
     QString m_recoveryPath;
     std::unique_ptr<QLockFile> m_recoveryLock;
 
+    QString m_themeOrange, m_themeGreen, m_themeMagenta;
     QString m_themeBackground;
     QString m_themeForeground;
     QString m_themeAccent;

@@ -73,6 +73,15 @@ Item {
                 context.lineTo(4.5, 9.5);
                 context.lineTo(11.5, 9.5);
                 context.lineTo(11.5, 13.5);
+            } else if (control.iconName === "source") {
+                context.moveTo(4.5, 4)
+                context.lineTo(1, 8)
+                context.lineTo(4.5, 12)
+                context.moveTo(11.5, 4)
+                context.lineTo(15, 8)
+                context.lineTo(11.5, 12)
+                context.moveTo(9.3, 2)
+                context.lineTo(6.7, 14)
             } else if (control.iconName === "font") {
                 context.moveTo(3, 13.5);
                 context.lineTo(8, 2.5);

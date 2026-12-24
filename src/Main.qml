@@ -12,7 +12,41 @@ ApplicationWindow {
     minimumWidth: 720
     minimumHeight: 520
     visible: true
-    title: (backend.modified ? "* " : "") + backend.fileName + " - " + qsTr("Write")
+    title: (backend.modified ? "* " : "") + backend.fileName + " - " + qsTr("Write") + (win.visual ? " Visual" : "")
+
+    readonly property var visual: typeof visualEditor === "undefined" ? null : visualEditor
+    property bool visualMode: visual !== null
+    readonly property var currentEditor: visualMode ? rich : editor
+
+    function toggleSource() {
+        if (!visual) return
+        Qt.inputMethod.commit()
+        var outgoing = currentEditor
+        var selectionStart = outgoing.selectionStart
+        var selectionEnd = outgoing.selectionEnd
+        var top = editorFlick.contentY - outgoing.y
+        var anchor = outgoing.positionAt(0, Math.max(0, top))
+        var caretY = outgoing.cursorRectangle.y - top
+        if (caretY >= 0 && caretY <= editorFlick.height - outgoing.cursorRectangle.height)
+            anchor = outgoing.cursorPosition
+        var gap = outgoing.positionToRectangle(anchor).y - top
+        if (visualMode) {
+            selectionStart = visual.toSource(selectionStart)
+            selectionEnd = visual.toSource(selectionEnd)
+            anchor = visual.toSource(anchor)
+        }
+        visual.setActive(!visualMode)
+        visualMode = !visualMode
+        if (visualMode) {
+            visual.selectSource(selectionStart, selectionEnd)
+            anchor = visual.toVisual(anchor)
+        } else {
+            editor.select(selectionStart, selectionEnd)
+        }
+        currentEditor.forceActiveFocus()
+        var y = currentEditor.y + currentEditor.positionToRectangle(anchor).y - gap
+        editorFlick.scrollTo(editorFlick.clampContentY(y))
+    }
 
     readonly property bool darkMode: backend.darkMode
     readonly property color pageColor: backend.themeBackground
@@ -48,7 +82,7 @@ ApplicationWindow {
     property bool awaitingPendingSave: false
     property int lastWindowVisibility: Window.Windowed
 
-    onVisibilityChanged: {
+    onVisibilityChanged: function(visibility) {
         if (visibility !== Window.Hidden && visibility !== Window.Minimized)
             lastWindowVisibility = visibility;
     }
@@ -130,7 +164,10 @@ ApplicationWindow {
         searchUpdating = true;
         backend.setSearchHighlight(searchField.text, start);
         if (selectMatch && start >= 0) {
-            editor.select(start, start + searchField.text.length);
+            if (win.visualMode)
+                win.visual.selectSource(start, start + searchField.text.length);
+            else
+                editor.select(start, start + searchField.text.length);
             editorFlick.ensureCursorVisible();
         }
         searchUpdating = false;
@@ -176,11 +213,11 @@ ApplicationWindow {
         // that holds focus leaves the input method with nothing focused for
         // a moment, and fcitx5 can then miss the next Ctrl+F.
         Qt.inputMethod.reset();
-        editor.forceActiveFocus();
+        currentEditor.forceActiveFocus();
         searchOpen = false;
         searchUpdating = true;
         backend.setSearchHighlight("", -1);
-        editor.deselect();
+        currentEditor.deselect();
         searchUpdating = false;
         replaceOpen = false;
     }
@@ -205,30 +242,64 @@ ApplicationWindow {
 
     Shortcut {
         sequence: "Ctrl+B"
+        enabled: !win.visualMode || rich.activeFocus
         context: Qt.WindowShortcut
-        onActivated: editor.wrapSelection("**")
+        onActivated: win.visualMode ? win.visual.wrap("**") : editor.wrapSelection("**")
     }
 
     Shortcut {
         sequence: "Ctrl+I"
+        enabled: !win.visualMode || rich.activeFocus
         context: Qt.WindowShortcut
-        onActivated: editor.wrapSelection("*")
+        onActivated: win.visualMode ? win.visual.wrap("*") : editor.wrapSelection("*")
     }
 
     Shortcut {
         sequence: "Ctrl+Shift+X"
+        enabled: !win.visualMode || rich.activeFocus
         context: Qt.WindowShortcut
-        onActivated: editor.wrapSelection("~~")
+        onActivated: win.visualMode ? win.visual.wrap("~~") : editor.wrapSelection("~~")
     }
 
     Shortcut {
         sequence: "Ctrl+K"
+        enabled: !win.visualMode || rich.activeFocus
         context: Qt.WindowShortcut
-        onActivated: editor.insertLink()
+        onActivated: win.visualMode ? win.visual.compose("link") : editor.insertLink()
     }
 
     Shortcut {
-        sequences: ["Ctrl+?", "Ctrl+/", "F1"]
+        sequences: ["Ctrl+/", "Ctrl+Shift+R"]
+        enabled: !!win.visual && win.currentEditor.activeFocus
+        onActivated: win.toggleSource()
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+M"
+        enabled: win.visualMode && rich.activeFocus
+        onActivated: win.visual.compose("formula")
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+T"
+        enabled: win.visualMode && rich.activeFocus
+        onActivated: win.visual.tableAction(win.visual.inTable() ? "row" : "insert")
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+K"
+        enabled: win.visualMode && rich.activeFocus
+        onActivated: win.visual.insertBlock("code")
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+I"
+        enabled: win.visualMode && rich.activeFocus
+        onActivated: win.visual.compose("image")
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+L"
+        enabled: win.visualMode && rich.activeFocus
+        onActivated: win.visual.insertBlock("task")
+    }
+    Shortcut {
+        sequences: win.visual ? ["Ctrl+?", "F1"] : ["Ctrl+?", "Ctrl+/", "F1"]
         onActivated: shortcutsDialog.open()
     }
 
@@ -281,14 +352,16 @@ ApplicationWindow {
 
     Shortcut {
         sequence: "Ctrl+Z"
+        enabled: !win.visualMode || rich.activeFocus
         context: Qt.WindowShortcut
-        onActivated: editor.undo()
+        onActivated: win.visualMode ? win.visual.undo(false) : editor.undo()
     }
 
     Shortcut {
         sequences: ["Ctrl+Shift+Z", "Ctrl+Y"]
+        enabled: !win.visualMode || rich.activeFocus
         context: Qt.WindowShortcut
-        onActivated: editor.redo()
+        onActivated: win.visualMode ? win.visual.undo(true) : editor.redo()
     }
 
     Shortcut {
@@ -454,7 +527,8 @@ ApplicationWindow {
             anchors.bottomMargin: win.footerHeight
             clip: true
             contentWidth: width
-            contentHeight: Math.max(height, editor.y + editor.implicitHeight + 220)
+            contentHeight: Math.max(height, win.visualMode ? rich.retainedHeight : 0,
+                                    win.currentEditor.y + win.currentEditor.implicitHeight + 220)
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar {
                 policy: ScrollBar.AsNeeded
@@ -657,8 +731,8 @@ ApplicationWindow {
             // bottom edge scrolls the page along with the text.
             function ensureCursorVisible() {
                 var margin = win.editorFontPixelSize * 2;
-                var cursorTop = editor.y + editor.cursorRectangle.y;
-                var cursorBottom = cursorTop + editor.cursorRectangle.height;
+                var cursorTop = win.currentEditor.y + win.currentEditor.cursorRectangle.y;
+                var cursorBottom = cursorTop + win.currentEditor.cursorRectangle.height;
                 var maxContentY = Math.max(0, contentHeight - height);
 
                 if (cursorBottom + margin > contentY + height)
@@ -670,6 +744,7 @@ ApplicationWindow {
             TextEdit {
                 id: editor
                 objectName: "sourceEditor"
+                visible: !win.visualMode
                 x: Math.round((editorFlick.width - width) / 2)
                 // The resting position counts from the window's top edge, so
                 // take back the top inset the Flickable already adds.
@@ -698,7 +773,7 @@ ApplicationWindow {
                     width: 1
                     color: win.textColor
                 }
-                onCursorRectangleChanged: editorFlick.ensureCursorVisible()
+                onCursorRectangleChanged: if (!win.visualMode) editorFlick.ensureCursorVisible()
                 onCursorPositionChanged: backend.setCaretPosition(cursorPosition)
                 onFontChanged: backend.documentFontChanged()
 
@@ -1000,10 +1075,10 @@ ApplicationWindow {
                     } else if (!commandModifier && event.key === Qt.Key_Backspace
                                && deleteParagraphBreakBehindCursor()) {
                         event.accepted = true;
-                    } else if (event.matches(StandardKey.MoveToNextChar)) {
+                    } else if (!win.visual && event.matches(StandardKey.MoveToNextChar)) {
                         moveCursorVisibly(1);
                         event.accepted = true;
-                    } else if (event.matches(StandardKey.MoveToPreviousChar)) {
+                    } else if (!win.visual && event.matches(StandardKey.MoveToPreviousChar)) {
                         moveCursorVisibly(-1);
                         event.accepted = true;
                     } else if (!commandModifier
@@ -1095,8 +1170,14 @@ ApplicationWindow {
 
                 Component.onCompleted: {
                     backend.attachDocument(textDocument);
-                    forceActiveFocus();
+                    if (!win.visualMode) forceActiveFocus();
                 }
+            }
+
+            VisualText {
+                id: rich
+                host: win
+                scroll: editorFlick
             }
         }
 
@@ -1147,6 +1228,32 @@ ApplicationWindow {
                 onClicked: fontPicker.opened ? fontPicker.close() : fontPicker.open()
             }
 
+            FooterIconButton {
+                objectName: "sourceToggle"
+                visible: !!win.visual
+                iconName: "source"
+                size: win.scaledSize(16)
+                iconColor: win.visualMode ? win.mutedColor : backend.themeAccent
+                opacity: win.visualMode ? 0.65 : 1
+                tooltip: (win.visualMode ? qsTr("Markdown source") : qsTr("Visual editing")) + "   Ctrl+/"
+                tooltipColor: win.panelColor
+                tooltipTextColor: win.textColor
+                onClicked: win.toggleSource()
+            }
+
+            Label {
+                readonly property string marker: win.visual ? win.visual.typingMarker : ""
+                visible: marker.length > 0
+                text: marker === "**" ? "B" : marker === "*" ? "I" : marker === "~~" ? "S" : "<>"
+                font.bold: marker === "**"
+                font.italic: marker === "*"
+                font.strikeout: marker === "~~"
+                color: backend.themeAccent
+                font.family: backend.editorFont
+                font.pixelSize: win.scaledSize(13)
+                anchors.verticalCenter: parent.verticalCenter
+            }
+
             Label {
                 text: backend.status
                 color: win.mutedColor
@@ -1181,7 +1288,7 @@ ApplicationWindow {
             mutedColor: win.mutedColor
             highlightColor: backend.themeAccent
             onFontChosen: function(family) { backend.editorFont = family; }
-            onClosed: editor.forceActiveFocus()
+            onClosed: win.currentEditor.forceActiveFocus()
         }
 
         Label {
@@ -1373,6 +1480,7 @@ ApplicationWindow {
         width = geometry.width;
         height = geometry.height;
         if (geometry.maximized) showMaximized();
+        if (win.visual) rich.start(editor.textDocument);
     }
 
     Component.onDestruction: {

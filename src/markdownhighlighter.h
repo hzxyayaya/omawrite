@@ -17,6 +17,7 @@ public:
     void clearCurrentMatch();
     void setCaret(int position);
     void refreshFont();
+    void showSourceMarkers();
 
     struct Span {
         int start;
@@ -79,6 +80,7 @@ private:
     void highlightInline(const QString &text);
     void highlightSearch(const QString &text);
 
+    bool m_showMarkers = false;
     bool m_darkMode = true;
     QString m_customBackground;
     QString m_customForeground;

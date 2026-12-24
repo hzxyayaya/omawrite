@@ -1,6 +1,10 @@
 <RCC>
     <qresource prefix="/">
         <file alias="Main.qml">Main.qml</file>
+        <file>VisualText.qml</file>
+        <file>CompositionDialog.qml</file>
+        <file>math/math.js</file>
+        <file>math/LICENSE</file>
         <file alias="ShortcutsDialog.qml">ShortcutsDialog.qml</file>
         <file alias="SearchIconButton.qml">SearchIconButton.qml</file>
         <file alias="FooterIconButton.qml">FooterIconButton.qml</file>

@@ -367,6 +367,10 @@ void Backend::attachDocument(QObject *textDocument) {
     restoreRecovery();
 }
 
+void Backend::showSourceMarkers() {
+    if (m_highlighter) m_highlighter->showSourceMarkers();
+}
+
 void Backend::openDialog() {
     emit openDialogRequested();
 }
@@ -773,13 +777,19 @@ QVariantList Backend::searchMatches(const QString &query) const {
 
 // One edit command, so a single undo takes the whole replacement back.
 void Backend::replaceRange(int start, int end, const QString &text) {
+    editRange(start, end, text, false);
+}
+
+void Backend::editRange(int start, int end, const QString &text, bool join) {
     if (!m_document)
         return;
     const int last = m_document->characterCount() - 1;
     QTextCursor cursor(m_document);
-    cursor.beginEditBlock();
+    // Qt records the caret at beginEditBlock for undo. Position it first.
     cursor.setPosition(qBound(0, start, last));
     cursor.setPosition(qBound(0, end, last), QTextCursor::KeepAnchor);
+    if (join) cursor.joinPreviousEditBlock();
+    else cursor.beginEditBlock();
     cursor.insertText(text);
     cursor.endEditBlock();
 }
@@ -1214,6 +1224,7 @@ void Backend::loadOmarchyTheme() {
     QString selectionForeground;
     QString brightForeground;
     QString lighterBackground;
+    QString orange, green, magenta;
     QFile file(colorsPath);
     if (file.open(QIODevice::ReadOnly | QIODevice::Text)) {
         QTextStream in(&file);
@@ -1245,6 +1256,12 @@ void Backend::loadOmarchyTheme() {
                 selectionForeground = value;
             else if (key == QStringLiteral("bright_foreground"))
                 brightForeground = value;
+            else if (key == QStringLiteral("orange"))
+                orange = value;
+            else if (key == QStringLiteral("green"))
+                green = value;
+            else if (key == QStringLiteral("magenta"))
+                magenta = value;
             else if (key == QStringLiteral("lighter_background"))
                 lighterBackground = value;
         }
@@ -1253,7 +1270,7 @@ void Backend::loadOmarchyTheme() {
     const bool wasDark = m_darkMode;
     const QStringList previousColors{m_themeBackground, m_themeForeground, m_themeAccent,
                                      m_themeSelection, m_themeSelectionForeground,
-                                     m_themePanelBackground};
+                                     m_themePanelBackground, m_themeOrange, m_themeGreen, m_themeMagenta};
 
     bool themeIsDark = m_systemDarkMode;
     if (themeMode == QStringLiteral("dark")) {
@@ -1283,6 +1300,9 @@ void Backend::loadOmarchyTheme() {
         if (QColor(value).isValid())
             target = value;
     };
+    m_themeOrange = QColor(orange).isValid() ? orange : QString();
+    m_themeGreen = QColor(green).isValid() ? green : QString();
+    m_themeMagenta = QColor(magenta).isValid() ? magenta : QString();
     applyColor(m_themeBackground, background);
     applyColor(m_themeForeground, foreground);
     applyColor(m_themeAccent, accent);
@@ -1312,7 +1332,7 @@ void Backend::loadOmarchyTheme() {
         emit darkModeChanged();
     const QStringList colors{m_themeBackground, m_themeForeground, m_themeAccent,
                              m_themeSelection, m_themeSelectionForeground,
-                             m_themePanelBackground};
+                             m_themePanelBackground, m_themeOrange, m_themeGreen, m_themeMagenta};
     if (colors != previousColors)
         emit themeColorsChanged();
 }
