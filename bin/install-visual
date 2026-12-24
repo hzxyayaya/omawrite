@@ -1,0 +1,42 @@
+#!/bin/bash
+# Install alongside the distribution version, without changing file associations.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+bindir="$HOME/.local/bin"
+datadir="${XDG_DATA_HOME:-$HOME/.local/share}"
+mkdir -p "$bindir" "$datadir/applications"
+app="$bindir/omawrite-visual"
+entry="$datadir/applications/omawrite-visual.desktop"
+
+cmake -S "$root" -B "$root/build"
+cmake --build "$root/build" --target omawrite --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-3}"
+
+binary="$(mktemp "$bindir/.omawrite-visual.XXXXXXXX")"
+desktop="$(mktemp -d)"
+trap 'rm -f "$binary" "$desktop/omawrite-visual.desktop"; rmdir "$desktop"' EXIT
+install -s -m755 "$root/build/omawrite" "$binary"
+
+# A freedesktop Exec line does not expand a shell's $HOME or ~.
+escaped=$(printf '%s' "$app" | sed 's/\\/\\\\\\\\/g;s/["$`]/\\\\&/g;s/%/%%/g')
+cat > "$desktop/omawrite-visual.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Write Visual
+GenericName=Visual Markdown Editor
+GenericName[zh_CN]=Markdown 所见即所得编辑器
+Comment=Write Markdown and edit equations in the Omarchy theme
+Comment[zh_CN]=用 Omarchy 主题编辑 Markdown、公式和表格
+Exec="$escaped" %f
+Icon=omawrite
+Terminal=false
+Categories=Utility;TextEditor;
+Keywords=Markdown;Write;TeX;Omawrite;
+StartupWMClass=omawrite-visual
+EOF
+if command -v desktop-file-validate >/dev/null; then
+    desktop-file-validate "$desktop/omawrite-visual.desktop"
+fi
+mv -f "$binary" "$app"
+install -m644 "$desktop/omawrite-visual.desktop" "$entry"
+printf 'Installed %s\nLauncher  %s\n' "$app" "$entry"
